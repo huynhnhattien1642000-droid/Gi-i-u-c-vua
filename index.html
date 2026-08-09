@@ -210,25 +210,16 @@
         
         .pairing-player-zone {
             flex: 2;
-            padding: 6px 10px;
+            padding: 4px 8px;
             border-radius: 4px;
             background-color: #f8fafc;
             border: 1px dashed #cbd5e1;
             font-weight: bold;
         }
-
-        .color-selector-zone {
-            flex: 1.5;
-            min-width: 130px;
-        }
-        .color-selector-zone select {
+        .pairing-player-zone select {
             margin: 0;
-            padding: 6px;
-            font-size: 0.9em;
-            background-color: #fffde7;
-            border: 1px solid #fbc02d;
+            padding: 4px;
             font-weight: bold;
-            color: #d32f2f;
         }
 
         .pairing-vs { flex: 0.5; text-align: center; color: #7f8c8d; font-weight: bold; font-size: 0.9em; }
@@ -398,7 +389,7 @@
                         <button class="btn-excel" style="padding: 5px 10px; font-size: 0.85em; background-color: #2c3e50;" onclick="exportPairingsToExcel()">📥 Xuất Lịch Thi Đấu</button>
                     </div>
                     <div id="round1Notice" class="notice-r1 hidden-section">
-                        💡 <b>Vòng 1:</b> Vui lòng chọn màu quân (Trắng/Đen) cho từng cặp đấu. Bạn có thể sử dụng menu 🔄 để tùy chỉnh đổi đối thủ ghép cặp trước khi xác nhận.
+                        💡 <b>Mẹo:</b> Bạn có thể chọn lại đối thủ tùy ý cho từng bàn ở danh sách thả xuống bên dưới trước khi bấm xác nhận.
                     </div>
                     <div id="pairingsList"></div>
                     <button class="btn-success" style="margin-top: 10px;" onclick="submitRoundResults()">Xác Nhận & Kết Thúc Vòng</button>
@@ -508,7 +499,7 @@
                 alert("Lỗi khi đọc file Excel! Vui lòng chọn file đúng định dạng.");
                 console.error(err);
             } finally {
-                event.target.value = ""; 
+                event.target.value = "";
             }
         };
         reader.readAsArrayBuffer(file);
@@ -525,19 +516,11 @@
         ];
 
         tour.currentPairings.forEach((p, idx) => {
-            let whiteId = p.white !== undefined ? p.white : p.p1;
-            let blackId = p.black !== undefined ? p.black : p.p2;
-
-            if (tour.currentRound === 1) {
-                const colorSelect = document.getElementById(`color_opt_${idx}`);
-                if (colorSelect) {
-                    if (colorSelect.value === "p1_white") {
-                        whiteId = p.p1; blackId = p.p2;
-                    } else {
-                        whiteId = p.p2; blackId = p.p1;
-                    }
-                }
-            }
+            const whiteSelect = document.getElementById(`white_select_${idx}`);
+            const blackSelect = document.getElementById(`black_select_${idx}`);
+            
+            let whiteId = whiteSelect ? parseInt(whiteSelect.value) : (p.white || p.p1);
+            let blackId = blackSelect ? parseInt(blackSelect.value) : (p.black || p.p2);
 
             let whiteName = tour.players.find(pl => pl.id === whiteId)?.name || "BYE (Miễn đấu)";
             let blackName = tour.players.find(pl => pl.id === blackId)?.name || "BYE (Miễn đấu)";
@@ -709,13 +692,7 @@
         if (tour.roundActive && tour.currentPairings.length > 0) {
             pairingsArea.classList.remove('hidden-section');
             document.getElementById('currentRoundLabel').innerText = `Kết quả bốc thăm vòng ${tour.currentRound}`;
-            
-            if (tour.currentRound === 1) {
-                round1Notice.classList.remove('hidden-section');
-            } else {
-                round1Notice.classList.add('hidden-section');
-            }
-
+            round1Notice.classList.remove('hidden-section');
             renderActivePairings(tour);
         } else {
             pairingsArea.classList.add('hidden-section');
@@ -848,7 +825,6 @@
         });
     }
 
-    // THUẬT TOÁN GREEDY BỐC THĂM SWISS TỐI ƯU
     function generateSwissPairings() {
         const tour = getCurrentTournament();
         let activePlayers = tour.players.filter(p => p.id !== -1 && !p.isDropped);
@@ -878,12 +854,11 @@
             for (let i = 0; i < shuffled.length; i += 2) {
                 let p1 = shuffled[i].id;
                 let p2 = shuffled[i + 1].id;
-                let isBye = (p2 === -1 || p1 === -1);
                 
                 r1Pairings.push({
-                    p1: p1,
-                    p2: p2,
-                    result: isBye ? "1-0" : "1-0"
+                    white: p1,
+                    black: p2,
+                    result: (p1 === -1 || p2 === -1) ? "1-0" : "1-0"
                 });
             }
 
@@ -901,25 +876,27 @@
             return b.wins - a.wins;
         });
 
-        let greedyPairings = [];
+        let pairings = [];
         let pairedIds = new Set();
 
-        function getAssignColorPenalty(player, assignedColor) {
+        function getColorPenalty(player, assignedColor) {
             if (player.id === -1) return 0;
             let history = player.historyColors || [];
             let penalty = 0;
 
             if (history.length >= 2) {
                 let last2 = history.slice(-2).join('');
-                if (last2 === "WW" && assignedColor === "W") penalty += 2000;
-                if (last2 === "BB" && assignedColor === "B") penalty += 2000;
+                if (last2 === "WW" && assignedColor === "W") penalty += 1000;
+                if (last2 === "BB" && assignedColor === "B") penalty += 1000;
             }
 
             let wCount = history.filter(c => c === 'W').length;
             let bCount = history.filter(c => c === 'B').length;
             if (assignedColor === 'W') wCount++; else bCount++;
 
-            if (Math.abs(wCount - bCount) > 2) penalty += 500;
+            if (Math.abs(wCount - bCount) > 2) {
+                penalty += 500;
+            }
             return penalty;
         }
 
@@ -927,205 +904,123 @@
             let p1 = pool[i];
             if (pairedIds.has(p1.id)) continue;
 
-            let bestOpponent = null;
-            let bestPenalty = Infinity;
-            let bestColorAssignment = null;
+            let bestOpponentIndex = -1;
+            let minPairPenalty = Infinity;
+            let bestWhiteId = p1.id;
+            let bestBlackId = -1;
 
             for (let j = i + 1; j < pool.length; j++) {
                 let p2 = pool[j];
                 if (pairedIds.has(p2.id)) continue;
 
-                let basePenalty = 0;
-                if (p1.opponents.includes(p2.id)) basePenalty += 10000; 
-                basePenalty += Math.abs(p1.points - p2.points) * 20;
+                let alreadyPlayed = p1.opponents.includes(p2.id);
+                let basePenalty = (alreadyPlayed ? 10000 : 0) + Math.abs(p1.points - p2.points) * 100;
 
-                let penA = basePenalty + getAssignColorPenalty(p1, "W") + getAssignColorPenalty(p2, "B");
-                let penB = basePenalty + getAssignColorPenalty(p1, "B") + getAssignColorPenalty(p2, "W");
+                let penA = basePenalty + getColorPenalty(p1, 'W') + getColorPenalty(p2, 'B');
+                let penB = basePenalty + getColorPenalty(p1, 'B') + getColorPenalty(p2, 'W');
 
-                if (penA < bestPenalty) {
-                    bestPenalty = penA;
-                    bestOpponent = p2;
-                    bestColorAssignment = { white: p1.id, black: p2.id };
-                }
+                let currentMinPen = Math.min(penA, penB);
 
-                if (penB < bestPenalty) {
-                    bestPenalty = penB;
-                    bestOpponent = p2;
-                    bestColorAssignment = { white: p2.id, black: p1.id };
+                if (currentMinPen < minPairPenalty) {
+                    minPairPenalty = currentMinPen;
+                    bestOpponentIndex = j;
+                    if (penA <= penB) {
+                        bestWhiteId = p1.id; bestBlackId = p2.id;
+                    } else {
+                        bestWhiteId = p2.id; bestBlackId = p1.id;
+                    }
                 }
             }
 
-            if (bestOpponent && bestColorAssignment) {
-                pairedIds.add(p1.id);
-                pairedIds.add(bestOpponent.id);
-
-                if (bestColorAssignment.white === -1) {
-                    bestColorAssignment.white = bestColorAssignment.black;
-                    bestColorAssignment.black = -1;
-                }
+            if (bestOpponentIndex !== -1) {
+                let p2 = pool[bestOpponentIndex];
+                if (bestWhiteId === -1) { bestWhiteId = bestBlackId; bestBlackId = -1; }
                 
-                let isBye = (bestColorAssignment.black === -1);
-                greedyPairings.push({
-                    white: bestColorAssignment.white,
-                    black: bestColorAssignment.black,
-                    result: isBye ? "1-0" : "1-0"
-                });
+                let matchObj = { white: bestWhiteId, black: bestBlackId };
+                if (bestBlackId === -1) matchObj.result = "1-0";
+
+                pairings.push(matchObj);
+                pairedIds.add(p1.id);
+                pairedIds.add(p2.id);
             }
         }
 
-        if (greedyPairings.length === 0) {
+        if (pairings.length === 0) {
             return alert("Lỗi hệ thống: Không thể bốc thăm được cặp đấu phù hợp!");
         }
 
         tour.currentRound = nextRound;
         tour.roundActive = true;
-        tour.currentPairings = greedyPairings;
+        tour.currentPairings = pairings;
 
         saveToLocalStorage();
         loadTournamentData();
     }
 
-    // HÀM ĐỔI ĐỐI THỦ GIỮA CÁC BÀN ĐẤU
-    function swapPairings(rowIdx, targetPlayerId) {
-        const tour = getCurrentTournament();
-        if (!tour || !tour.roundActive) return;
-
-        let pairings = tour.currentPairings;
-        let isR1 = (tour.currentRound === 1);
-
-        let sourceIdx = -1;
-        let sourceRole = "";
-
-        pairings.forEach((p, idx) => {
-            if (isR1) {
-                if (p.p1 === targetPlayerId) { sourceIdx = idx; sourceRole = 'p1'; }
-                else if (p.p2 === targetPlayerId) { sourceIdx = idx; sourceRole = 'p2'; }
-            } else {
-                if (p.white === targetPlayerId) { sourceIdx = idx; sourceRole = 'white'; }
-                else if (p.black === targetPlayerId) { sourceIdx = idx; sourceRole = 'black'; }
-            }
-        });
-
-        if (sourceIdx === -1 || sourceIdx === rowIdx) return;
-
-        if (isR1) {
-            let currentP2 = pairings[rowIdx].p2;
-            pairings[rowIdx].p2 = targetPlayerId;
-            pairings[sourceIdx][sourceRole] = currentP2;
-        } else {
-            let currentBlack = pairings[rowIdx].black;
-            pairings[rowIdx].black = targetPlayerId;
-            pairings[sourceIdx][sourceRole] = currentBlack;
-        }
-
-        saveToLocalStorage();
-        renderActivePairings(tour);
-    }
-
+    // TÍNH NĂNG MỚI: CHO PHÉP THAY ĐỔI ĐỐI THỦ VÀ QUÂN CỜ SAU KHỦNG BỐC THĂM
     function renderActivePairings(tour) {
         const listDiv = document.getElementById('pairingsList');
         listDiv.innerHTML = "";
 
-        let activePairingPlayers = [];
-        tour.currentPairings.forEach(p => {
-            if (tour.currentRound === 1) {
-                if (p.p1 !== undefined) activePairingPlayers.push(p.p1);
-                if (p.p2 !== undefined) activePairingPlayers.push(p.p2);
-            } else {
-                if (p.white !== undefined) activePairingPlayers.push(p.white);
-                if (p.black !== undefined) activePairingPlayers.push(p.black);
-            }
-        });
+        let allAvailablePlayers = tour.players.filter(p => !p.isDropped);
 
         tour.currentPairings.forEach((p, idx) => {
             let row = document.createElement('div');
             row.className = "pairing-row";
 
-            if (tour.currentRound === 1) {
-                let p1Obj = tour.players.find(pl => pl.id === p.p1);
-                let p2Obj = tour.players.find(pl => pl.id === p.p2);
-                let p1Name = p1Obj ? p1Obj.name : "BYE (Miễn đấu)";
-                let p2Name = p2Obj ? p2Obj.name : "BYE (Miễn đấu)";
-                let isBye = (p.p2 === -1 || p.p1 === -1);
+            let currentWhiteId = p.white !== undefined ? p.white : p.p1;
+            let currentBlackId = p.black !== undefined ? p.black : p.p2;
 
-                let swapOptionsHtml = activePairingPlayers
-                    .filter(id => id !== p.p1)
-                    .map(id => {
-                        let playerObj = tour.players.find(pl => pl.id === id);
-                        let name = playerObj ? playerObj.name : "BYE (Miễn đấu)";
-                        let selected = (id === p.p2) ? "selected" : "";
-                        return `<option value="${id}" ${selected}>🔄 Đổi: ${name}</option>`;
-                    }).join('');
+            let whiteSelectHtml = `<select id="white_select_${idx}" onchange="onPairingPlayerChange(${idx})">`;
+            let blackSelectHtml = `<select id="black_select_${idx}" onchange="onPairingPlayerChange(${idx})">`;
 
-                row.innerHTML = `
-                    <div class="pairing-player-zone" style="text-align: left;">
-                        <span>${p1Name}</span>
-                    </div>
-                    
-                    <div class="color-selector-zone">
-                        <select id="color_opt_${idx}" ${isBye ? 'disabled' : ''}>
-                            <option value="p1_white">⚪ ${p1Name} (Trắng)</option>
-                            <option value="p2_white">⚪ ${p2Name} (Trắng)</option>
-                        </select>
-                    </div>
+            allAvailablePlayers.forEach(pl => {
+                whiteSelectHtml += `<option value="${pl.id}" ${pl.id === currentWhiteId ? 'selected' : ''}>⚪ ${pl.name}</option>`;
+                blackSelectHtml += `<option value="${pl.id}" ${pl.id === currentBlackId ? 'selected' : ''}>⚫ ${pl.name}</option>`;
+            });
 
-                    <div class="pairing-player-zone" style="text-align: right;">
-                        <div style="margin-bottom: 3px;">${p2Name}</div>
-                        <select style="font-size: 0.8em; padding: 2px; border-color: #3498db;" onchange="swapPairings(${idx}, parseInt(this.value))">
-                            ${swapOptionsHtml}
-                        </select>
-                    </div>
-                    
-                    <div class="pairing-result">
-                        <select id="res_${idx}" ${isBye ? 'disabled' : ''}>
-                            <option value="1-0">Trắng Thắng (1-0)</option>
-                            <option value="0-1">Đen Thắng (0-1)</option>
-                            <option value="0.5-0.5">Hòa (0.5-0.5)</option>
-                        </select>
-                    </div>
-                `;
-            } else {
-                let whiteObj = tour.players.find(pl => pl.id === p.white);
-                let blackObj = tour.players.find(pl => pl.id === p.black);
-                let whiteName = whiteObj ? whiteObj.name : "BYE (Miễn đấu)";
-                let blackName = blackObj ? blackObj.name : "BYE (Miễn đấu)";
-                let isBye = (p.black === -1);
+            whiteSelectHtml += `</select>`;
+            blackSelectHtml += `</select>`;
 
-                let swapOptionsHtml = activePairingPlayers
-                    .filter(id => id !== p.white)
-                    .map(id => {
-                        let playerObj = tour.players.find(pl => pl.id === id);
-                        let name = playerObj ? playerObj.name : "BYE (Miễn đấu)";
-                        let selected = (id === p.black) ? "selected" : "";
-                        return `<option value="${id}" ${selected}>🔄 Đổi: ${name}</option>`;
-                    }).join('');
+            let isBye = (currentBlackId === -1 || currentWhiteId === -1);
 
-                row.innerHTML = `
-                    <div class="pairing-player-zone" style="text-align: left;">
-                        <span>⚪ ${whiteName} (Trắng)</span>
-                    </div>
-                    
-                    <div class="pairing-vs">VS</div>
-                    
-                    <div class="pairing-player-zone" style="text-align: right;">
-                        <div style="margin-bottom: 3px;">⚫ ${blackName} (Đen)</div>
-                        <select style="font-size: 0.8em; padding: 2px; border-color: #3498db;" onchange="swapPairings(${idx}, parseInt(this.value))">
-                            ${swapOptionsHtml}
-                        </select>
-                    </div>
-                    
-                    <div class="pairing-result">
-                        <select id="res_${idx}" ${isBye ? 'disabled' : ''}>
-                            <option value="1-0" ${isBye ? 'selected' : ''}>1 - 0 (Trắng thắng)</option>
-                            <option value="0-1">0 - 1 (Đen thắng)</option>
-                            <option value="0.5-0.5">0.5 - 0.5 (Hòa)</option>
-                        </select>
-                    </div>
-                `;
-            }
+            row.innerHTML = `
+                <div class="pairing-player-zone" style="text-align: left;">
+                    ${whiteSelectHtml}
+                </div>
+                
+                <div class="pairing-vs">VS</div>
+                
+                <div class="pairing-player-zone" style="text-align: right;">
+                    ${blackSelectHtml}
+                </div>
+                
+                <div class="pairing-result">
+                    <select id="res_${idx}">
+                        <option value="1-0" ${isBye ? 'selected' : ''}>1 - 0 (Trắng thắng)</option>
+                        <option value="0-1">0 - 1 (Đen thắng)</option>
+                        <option value="0.5-0.5">0.5 - 0.5 (Hòa)</option>
+                    </select>
+                </div>
+            `;
 
             listDiv.appendChild(row);
         });
+    }
+
+    function onPairingPlayerChange(idx) {
+        const whiteSelect = document.getElementById(`white_select_${idx}`);
+        const blackSelect = document.getElementById(`black_select_${idx}`);
+        const resSelect = document.getElementById(`res_${idx}`);
+
+        if (whiteSelect && blackSelect && resSelect) {
+            let wId = parseInt(whiteSelect.value);
+            let bId = parseInt(blackSelect.value);
+
+            if (wId === -1 || bId === -1) {
+                resSelect.value = "1-0";
+            }
+        }
     }
 
     function submitRoundResults() {
@@ -1134,23 +1029,12 @@
 
         tour.currentPairings.forEach((p, idx) => {
             const selectRes = document.getElementById(`res_${idx}`);
+            const whiteSelect = document.getElementById(`white_select_${idx}`);
+            const blackSelect = document.getElementById(`black_select_${idx}`);
+
             const finalResult = selectRes.value;
-
-            let whiteId, blackId;
-
-            if (tour.currentRound === 1) {
-                const colorSelect = document.getElementById(`color_opt_${idx}`);
-                if (colorSelect && colorSelect.value === "p2_white") {
-                    whiteId = p.p2;
-                    blackId = p.p1;
-                } else {
-                    whiteId = p.p1;
-                    blackId = p.p2;
-                }
-            } else {
-                whiteId = p.white;
-                blackId = p.black;
-            }
+            let whiteId = whiteSelect ? parseInt(whiteSelect.value) : (p.white || p.p1);
+            let blackId = blackSelect ? parseInt(blackSelect.value) : (p.black || p.p2);
 
             tour.matches.push({
                 round: tour.currentRound,
@@ -1197,12 +1081,7 @@
                 const targetRound = tour.currentRound;
                 let lastMatches = tour.matches.filter(m => m.round === targetRound);
                 
-                if (targetRound === 1) {
-                    tour.currentPairings = lastMatches.map(m => ({ p1: m.p1, p2: m.p2 }));
-                } else {
-                    tour.currentPairings = lastMatches.map(m => ({ white: m.p1, black: m.p2 }));
-                }
-
+                tour.currentPairings = lastMatches.map(m => ({ white: m.p1, black: m.p2 }));
                 tour.matches = tour.matches.filter(m => m.round !== targetRound);
 
                 tour.players.forEach(p => {
@@ -1219,6 +1098,7 @@
         }
     }
 
+    // TÍNH NĂNG MỚI: NGƯỜI ĐẤU VỚI BYE LUÔN TÍNH 1 ĐIỂM VÀ 1 VÁN THẮNG (WINS + 1)
     function calculateStandings() {
         const tour = getCurrentTournament();
         const tbody = document.querySelector("#rankTable tbody");
@@ -1238,6 +1118,21 @@
             let p2 = tour.players.find(p => p.id === m.p2);
             if (!p1 || !p2) return;
 
+            // Xử lý khi có BYE
+            if (m.p1 === -1 && p2) {
+                p2.points += 1;
+                p2.wins += 1; // Miễn đấu = Luôn thắng (Wins + 1)
+                p2.calcOpponents.push({ oppId: m.p1, score: 1 });
+                return;
+            }
+            if (m.p2 === -1 && p1) {
+                p1.points += 1;
+                p1.wins += 1; // Miễn đấu = Luôn thắng (Wins + 1)
+                p1.calcOpponents.push({ oppId: m.p2, score: 1 });
+                return;
+            }
+
+            // Xử lý các trận đấu bình thường
             if (m.result === "1-0") {
                 p1.points += 1; p1.wins += 1;
                 p1.calcOpponents.push({ oppId: m.p2, score: 1 });
@@ -1257,7 +1152,7 @@
             let opponentScores = [];
             p.calcOpponents.forEach(rel => {
                 let opponent = tour.players.find(o => o.id === rel.oppId);
-                if (!opponent) return;
+                if (!opponent || opponent.id === -1) return;
 
                 p.buchholz += opponent.points;
                 opponentScores.push(opponent.points);
